@@ -1,6 +1,5 @@
 """Retrieval-augmented generation pipeline: index, search, answer."""
 
-import bm25s
 import sys
 import json
 import uuid
@@ -41,7 +40,6 @@ class Rag:
 
     def __init__(self) -> None:
         """Create the retriever and make sure the data directories exist."""
-        self.retriever = bm25s.BM25()
         self.dir_path = Path("data/processed")
         self.dir_path.mkdir(parents=True, exist_ok=True)
         self.raw_dir = Path("data/raw")
@@ -88,23 +86,21 @@ class Rag:
             self.print_and_exit(e)
         try:
             self.chunking = Chunking(Path(self.raw_dir), max_chunk_size)
-            self.chunking.chunking_markdown()
             self.chunking.chunking_python()
+            self.chunking.chunking_markdown()
             self.chunking.chunking_text()
             self.chunks: List[Any] = self.chunking.chunks
-            self.texts = [chunk.page_content for chunk in self.chunks]
+            self.texts = [chunk["page_content"] for chunk in self.chunks]
+            chunk_metadata = [chunk["metadata"] for chunk in self.chunks]
             if len(self.texts) == 0:
                 raise ValueError("No text chunks were found.")
         except BaseException as e:
             self.print_and_exit(e)
 
-        try:
-            self.corpus_tokens = bm25s.tokenize(self.texts)
-            self.retriever.index(self.corpus_tokens)
-            self.retriever.save(self.dir_path / "bm25_index")
-            chunk_metadata = [chunk.metadata for chunk in self.chunks]
-        except BaseException as e:
-            self.print_and_exit(e)
+        # indexing ----------------------------------------------
+
+        # indexing ----------------------------------------------
+
         try:
             with open(
                 self.dir_path / "chunks.json", "w", encoding="utf-8"
@@ -123,8 +119,7 @@ class Rag:
             SystemExit: If the chunk metadata cannot be read or is invalid.
         """
         try:
-            self.retriever = bm25s.BM25.load(
-                self.dir_path / "bm25_index", load_vocab=True)
+            # load indexes
             with open(
                 self.dir_path / "chunks.json", "r", encoding="utf-8"
             ) as f:
@@ -155,23 +150,8 @@ class Rag:
         Raises:
             SystemExit: If the index cannot be loaded.
         """
-        try:
-            if k <= 0:
-                raise ValueError(
-                    "[ERROR] Invalid value for 'top_k': Must be 1 or greater.")
-            if query.strip() == "":
-                raise ValueError(
-                    "[ERROR] You need to ask a question")
-            self._load_index()
-        except BaseException as e:
-            self.print_and_exit(e)
-        try:
-            query_tokens = bm25s.tokenize(query)
-            result, scores = self.retriever.retrieve(
-                query_tokens, k=min(k, len(self.chunks))
-            )
-        except BaseException as e:
-            self.print_and_exit(e)
+
+        # run bm25
 
         retrieved_chunks = []
         try:
