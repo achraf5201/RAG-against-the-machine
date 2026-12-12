@@ -1,11 +1,10 @@
 """Split source documents into overlapping, character-indexed chunks."""
 
-from langchain_core.documents import Document
 from src.recursive import RecursiveCharacterTextSplitter
 from src.sliding import SlidingWindow
 from pathlib import Path
-from typing import List, Optional, cast
-from src.models import MinimalSource
+from typing import List, Optional, Any, cast
+# from src.models import MinimalSource
 
 
 class Chunking:
@@ -14,7 +13,7 @@ class Chunking:
         self.max_chunk_size = max_chunk_size
         self.path = path
 
-    def load_documents(self, extension: str) -> List[Document]:
+    def load_documents(self, extension: str) -> List[Any]:
 
         documents = []
 
@@ -41,12 +40,13 @@ class Chunking:
         elif extention in ["*.md", "*.txt"]:
             text_splitter = SlidingWindow(self.max_chunk_size)
 
-        for chunk in text_splitter.split_documents(self.load_documents(extention)):
-            print(chunk)
+        for chunk in text_splitter.split_documents(
+                self.load_documents(extention)):
             metadata = chunk["metadata"]
             start = metadata.pop("start_index")
             metadata["first_character_index"] = start
-            metadata["last_character_index"] = start + len(chunk["page_content"])
+            metadata[
+                "last_character_index"] = start + len(chunk["page_content"])
             self.chunks.append(chunk)
 
     def chunking_python(self):

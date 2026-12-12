@@ -1,0 +1,23 @@
+stop_word = {
+            "a", "an", "the", "is", "are", "was", "were",
+            "am", "be", "been", "being",
+            "and", "or", "but", "if",
+            "of", "at", "by", "for", "with",
+            "about", "against", "between",
+            "into", "through", "during",
+            "before", "after", "above", "below",
+            "to", "from", "in", "on", "off",
+            "over", "under", "up", "down",
+            "it", "its", "this", "that", "these", "those",
+            "i", "me", "my", "we", "our",
+            "you", "your", "he", "she", "they",
+            "them", "his", "her", "their",
+            "what", "which", "who", "whom",
+            "can", "could", "will", "would",
+            "shall", "should", "may", "might",
+            "do", "does", "did", "doing",
+            "have", "has", "had",
+            "not", "no", "nor",
+            "as", "so", "than", "too", "very",
+            "just", "also", "only"
+        }
