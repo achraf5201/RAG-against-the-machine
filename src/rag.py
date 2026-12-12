@@ -60,29 +60,28 @@ class Rag:
                 )
         except BaseException as e:
             self.print_and_exit(e)
-        try:
-            self.chunking = Chunking(Path(self.raw_dir), max_chunk_size)
-            self.chunking.chunking_python()
-            self.chunking.chunking_markdown()
-            self.chunking.chunking_text()
-            self.chunks: List[Any] = self.chunking.chunks
-            self.texts = [chunk["page_content"].lower() for chunk in self.chunks]
-            chunk_metadata = [chunk["metadata"] for chunk in self.chunks]
-            if len(self.texts) == 0:
-                raise ValueError("No text chunks were found.")
-        except BaseException as e:
-            self.print_and_exit(e)
+        # try:
+        self.chunking = Chunking(Path(self.raw_dir), max_chunk_size)
+        self.chunking.chunking_python()
+        self.chunking.chunking_markdown()
+        self.chunking.chunking_text()
+        self.chunks = [chunk["page_content"].lower() for chunk in self.chunking.chunks]
+        chunk_metadata = [chunk["metadata"] for chunk in self.chunking.chunks]
+        if len(self.chunks) == 0:
+            raise ValueError("No text chunks were found.")
+        # except BaseException as e:
+        #     self.print_and_exit(e)
 
         # indexing ----------------------------------------------
         self.retriever = Bm25()
-        self.corpus_tokens = Bm25.split(self.texts)
+        self.corpus_tokens = Bm25.split(self.chunks)
         self.retriever.index(self.corpus_tokens)
-        self.retriever.save(self.dir_path / "bm25_index.json")
+        self.retriever.save(self.dir_path)
         # indexing ----------------------------------------------
 
         try:
             with open(
-                self.dir_path / "chunks.json", "w", encoding="utf-8"
+                self.dir_path / "metadata.json", "w", encoding="utf-8"
             ) as f:
                 json.dump(chunk_metadata, f, indent=4)
         except BaseException as e:
@@ -90,11 +89,9 @@ class Rag:
 
     def search(self, query: str, k: int) -> List[Dict[str, Any]]:
         self.retriever = Bm25()
-        chunks = Tools._load_index(self.dir_path / "chunks.json")
-        self.retriever.load_vocab(self.dir_path / "bm25_index.json")
-        query_token = Bm25.split([query])
-        # print(query_token)
-        # exit()
+        chunks = Tools._load_metadata(self.dir_path / "metadata.json")
+        self.retriever.load_index(self.dir_path)
+        query_token = Bm25.split([query.lower()])
         results = self.retriever.retrieve(query_token, min(k, len(chunks)))
 
     def search_dataset(
