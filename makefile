@@ -35,6 +35,9 @@ unzip:
 
 clean:
 	rm -rf data
+	rm -rf exams
+	rm -rf evaluations
+	rm -rf scores.json
 
 flake8:
 	uv run -m flake8 src
