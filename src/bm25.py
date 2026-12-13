@@ -22,11 +22,36 @@ class Bm25:
         return splits
 
     def index(self, splits):
+        stop_word = {
+            "a", "an", "the", "is", "are", "was", "were",
+            "am", "be", "been", "being",
+            "and", "or", "but", "if",
+            "of", "at", "by", "for", "with",
+            "about", "against", "between",
+            "into", "through", "during",
+            "before", "after", "above", "below",
+            "to", "from", "in", "on", "off",
+            "over", "under", "up", "down",
+            "it", "its", "this", "that", "these", "those",
+            "i", "me", "my", "we", "our",
+            "you", "your", "he", "she", "they",
+            "them", "his", "her", "their",
+            "what", "which", "who", "whom",
+            "can", "could", "will", "would",
+            "shall", "should", "may", "might",
+            "do", "does", "did", "doing",
+            "have", "has", "had",
+            "not", "no", "nor",
+            "as", "so", "than", "too", "very",
+            "just", "also", "only"
+        }
         self.vocab = defaultdict(dict)
         self.documents_length = []
 
         for index, line in enumerate(splits):
             for token in line:
+                if token in stop_word:
+                    continue
                 self.vocab[token][index] = line.count(token)
 
             self.documents_length.append(len(line))
@@ -66,6 +91,7 @@ class Bm25:
         return score_of_doc
 
     def retrieve(self, query, k):
+        
         scores_bm25 = defaultdict(dict)
         self.number_of_documents = len(self.documents_length)
         self.average_length = sum(
@@ -82,5 +108,4 @@ class Bm25:
         with open("scores.json", "w") as f:
             json.dump(scores_bm25, f, indent=4)
         top_k = sorted(scores_bm25.items(), key=lambda item: item[1], reverse=True)[:k]
-        print(f"{top_k}")
         return top_k

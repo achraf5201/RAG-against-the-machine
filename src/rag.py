@@ -9,6 +9,8 @@ from src.chunking import Chunking
 from collections import defaultdict
 from src.bm25 import Bm25
 from src.tool import Tools
+from src.models import StudentSearchResults
+from tqdm import tqdm
 # from src.own_recall import Recall
 
 class Rag:
@@ -88,15 +90,79 @@ class Rag:
             self.print_and_exit(e)
 
     def search(self, query: str, k: int) -> List[Dict[str, Any]]:
+        retrieved_chunks = []
         self.retriever = Bm25()
         chunks = Tools._load_metadata(self.dir_path / "metadata.json")
         self.retriever.load_index(self.dir_path)
         query_token = Bm25.split([query.lower()])
         results = self.retriever.retrieve(query_token, min(k, len(chunks)))
 
+        for index, score in results:
+            chunk = chunks[index]
+            retrieved_chunks.append(chunk)
+        return retrieved_chunks
+
     def search_dataset(
             self, dataset_path: str, k: int, save_directory: str) -> Dict:
-        pass
+        """Run :meth:`search` for every question of a dataset.
+
+        The results are saved to
+        ``<save_directory>/<dataset file name>_search_results.json``.
+
+        Args:
+            dataset_path: Path to a JSON file with a ``rag_questions`` list.
+            k: Number of chunks to retrieve per question.
+            save_directory: Directory where the results file is written. It is
+                created if missing.
+
+        Returns:
+            The ``StudentSearchResults`` data as a dictionary.
+
+        Raises:
+            SystemExit: If the dataset cannot be read.
+        """
+        try:
+            if k <= 0:
+                raise ValueError(
+                    "[ERROR] Invalid value for 'top_k': Must be 1 or greater.")
+        except BaseException as e:
+            self.print_and_exit(e)
+        self.flag = 0
+        path = Path(save_directory)
+        path.mkdir(parents=True, exist_ok=True)
+
+        try:
+            with open(dataset_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except BaseException as e:
+            self.print_and_exit(e)
+
+        search_results: List[Any] = []
+        try:
+            for d in tqdm(data["rag_questions"]):
+                search_results.append(
+                    {
+                        "question_id": d["question_id"],
+                        "question": d["question"],
+                        "retrieved_sources": self.search(d["question"], k),
+                    }
+                )
+
+        except BaseException as e:
+            self.print_and_exit(e)
+        try:
+            result: Dict[Any, Any]
+            student_search = StudentSearchResults(
+                search_results=search_results, k=k)
+            result = student_search.model_dump()
+            dataset_filename = Path(dataset_path).stem
+            save_path = path / f"{dataset_filename}_search_results.json"
+
+            with open(save_path, "w", encoding="utf-8") as f:
+                json.dump(result, f, indent=4)
+        except BaseException as e:
+            self.print_and_exit(e)
+        return result
 
     # def evaluate(
     #         self, student_search_results_path: str, dataset_path: str) -> None:
