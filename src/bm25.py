@@ -21,6 +21,7 @@ class Bm25:
             splits.append(re.findall(r'[a-z_]+', chunk))
         return splits
 
+    # indexing
     def index(self, splits):
         stop_word = {
             "a", "an", "the", "is", "are", "was", "were",
@@ -53,7 +54,6 @@ class Bm25:
                 if token in stop_word:
                     continue
                 self.vocab[token][index] = line.count(token)
-
             self.documents_length.append(len(line))
 
     def save(self, path):
@@ -63,6 +63,7 @@ class Bm25:
         with open(path / self.docs_len_file, "w") as f:
             json.dump(self.documents_length, f, indent=4)
 
+    # retrieving
     def load_index(self, path):
         with open(path / self.vocab_file, "r") as f:
             self.vocab = json.load(f)
@@ -91,7 +92,6 @@ class Bm25:
         return score_of_doc
 
     def retrieve(self, query, k):
-        
         scores_bm25 = defaultdict(dict)
         self.number_of_documents = len(self.documents_length)
         self.average_length = sum(
@@ -105,7 +105,6 @@ class Bm25:
                     score_bm25 += self.calculate(
                         index, chunk, self.vocab[term])
             scores_bm25[index] = score_bm25
-        with open("scores.json", "w") as f:
-            json.dump(scores_bm25, f, indent=4)
+
         top_k = sorted(scores_bm25.items(), key=lambda item: item[1], reverse=True)[:k]
         return top_k

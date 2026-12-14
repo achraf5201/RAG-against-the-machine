@@ -33,10 +33,7 @@ class Chunking:
 
         if extention == "*.py":
             text_splitter = RecursiveCharacterTextSplitter(
-                chunk_size=self.max_chunk_size,
-                chunk_overlap=self.max_chunk_size // 10,
-                add_start_index=True,
-            )
+                self.max_chunk_size)
         elif extention in ["*.md", "*.txt"]:
             text_splitter = SlidingWindow(self.max_chunk_size)
 
