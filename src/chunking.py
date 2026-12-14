@@ -40,10 +40,9 @@ class Chunking:
         for chunk in text_splitter.split_documents(
                 self.load_documents(extention)):
             metadata = chunk["metadata"]
-            start = metadata.pop("start_index")
-            metadata["first_character_index"] = start
             metadata[
-                "last_character_index"] = start + len(chunk["page_content"])
+                "last_character_index"
+            ] = metadata["first_character_index"] + len(chunk["page_content"])
             self.chunks.append(chunk)
 
     def chunking_python(self):

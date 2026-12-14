@@ -1,17 +1,19 @@
 """Retrieval-augmented generation pipeline: index, search, answer."""
 
-import sys
 import json
-import re
-from typing import Any, Dict, List, Union
+import uuid
+from pydantic import ValidationError
+from typing import Any, Dict, List
 from pathlib import Path
 from src.chunking import Chunking
-from collections import defaultdict
 from src.bm25 import Bm25
 from src.tool import Tools
-from src.models import StudentSearchResults
+from src.models import (
+    StudentSearchResults,
+    MinimalSearchResults, MinimalSource)
 from tqdm import tqdm
-# from src.own_recall import Recall
+from src.own_recall import Recall
+
 
 class Rag:
     """BM25-based retrieval-augmented generation over local documents.
@@ -31,6 +33,7 @@ class Rag:
 
     def __init__(self) -> None:
         """Create the retriever and make sure the data directories exist."""
+        self.retriever = Bm25()
         self.dir_path = Path("data/processed")
         self.dir_path.mkdir(parents=True, exist_ok=True)
         self.raw_dir = Path("data/raw")
@@ -38,19 +41,6 @@ class Rag:
         self.output = Path("data/output")
         self.output.mkdir(parents=True, exist_ok=True)
         self.flag = 1
-
-    @staticmethod
-    def print_and_exit(e: BaseException) -> None:
-        """Print an error and terminate the process.
-
-        Args:
-            e: The exception to print.
-
-        Raises:
-            SystemExit: Always.
-        """
-        print(e)
-        sys.exit()
 
     def index(self, max_chunk_size: int = 2000) -> None:
         try:
@@ -60,26 +50,29 @@ class Rag:
                     "max_chunk_size must be greater than 100 "
                     "and less than 2000"
                 )
+        except ValueError as e:
+            Tools.print_and_exit(e)
+        try:
+            self.chunking = Chunking(Path(self.raw_dir), max_chunk_size)
+            self.chunking.chunking_python()
+            self.chunking.chunking_markdown()
+            self.chunking.chunking_text()
+            self.chunks = [
+                chunk["page_content"].lower()
+                for chunk in self.chunking.chunks]
+            chunk_metadata = [
+                chunk["metadata"] for chunk in self.chunking.chunks]
+            if len(self.chunks) == 0:
+                raise ValueError("No text chunks were found.")
         except BaseException as e:
-            self.print_and_exit(e)
-        # try:
-        self.chunking = Chunking(Path(self.raw_dir), max_chunk_size)
-        self.chunking.chunking_python()
-        self.chunking.chunking_markdown()
-        self.chunking.chunking_text()
-        self.chunks = [chunk["page_content"].lower() for chunk in self.chunking.chunks]
-        chunk_metadata = [chunk["metadata"] for chunk in self.chunking.chunks]
-        if len(self.chunks) == 0:
-            raise ValueError("No text chunks were found.")
-        # except BaseException as e:
-        #     self.print_and_exit(e)
+            Tools.print_and_exit(f"Chunking Error: {e}")
 
-        # indexing ----------------------------------------------
-        self.retriever = Bm25()
-        self.corpus_tokens = Bm25.split(self.chunks)
-        self.retriever.index(self.corpus_tokens)
-        self.retriever.save(self.dir_path)
-        # indexing ----------------------------------------------
+        try:
+            self.corpus_tokens = Bm25.split(self.chunks)
+            self.retriever.index(self.corpus_tokens)
+            self.retriever.save(self.dir_path)
+        except BaseException as e:
+            Tools.print_and_exit(f"Indexing Error: {e}")
 
         try:
             with open(
@@ -87,46 +80,54 @@ class Rag:
             ) as f:
                 json.dump(chunk_metadata, f, indent=4)
         except BaseException as e:
-            self.print_and_exit(e)
+            Tools.print_and_exit(f"File error in indexing: {e}")
 
     def search(self, query: str, k: int) -> List[Dict[str, Any]]:
-        retrieved_chunks = []
-        self.retriever = Bm25()
-        chunks = Tools._load_metadata(self.dir_path / "metadata.json")
-        self.retriever.load_index(self.dir_path)
-        query_token = Bm25.split([query.lower()])
-        results = self.retriever.retrieve(query_token, min(k, len(chunks)))
-
-        for index, score in results:
-            chunk = chunks[index]
-            retrieved_chunks.append(chunk)
-        return retrieved_chunks
-
-    def search_dataset(
-            self, dataset_path: str, k: int, save_directory: str) -> Dict:
-        """Run :meth:`search` for every question of a dataset.
-
-        The results are saved to
-        ``<save_directory>/<dataset file name>_search_results.json``.
-
-        Args:
-            dataset_path: Path to a JSON file with a ``rag_questions`` list.
-            k: Number of chunks to retrieve per question.
-            save_directory: Directory where the results file is written. It is
-                created if missing.
-
-        Returns:
-            The ``StudentSearchResults`` data as a dictionary.
-
-        Raises:
-            SystemExit: If the dataset cannot be read.
-        """
         try:
             if k <= 0:
                 raise ValueError(
                     "[ERROR] Invalid value for 'top_k': Must be 1 or greater.")
+        except ValueError as e:
+            Tools.print_and_exit(e)
+        try:
+            chunks = Tools._load_metadata(self.dir_path / "metadata.json")
+            self.retriever.load_index(self.dir_path)
+            query_token = Bm25.split([query.lower()])
+            results = self.retriever.retrieve(query_token, min(k, len(chunks)))
         except BaseException as e:
-            self.print_and_exit(e)
+            Tools.print_and_exit(f"Retrieving Error: {e}")
+        try:
+            retrieved_chunks = []
+            for index, score in results:
+                chunk = chunks[index]
+                minimal_source = MinimalSource(**chunk)
+                retrieved_chunks.append(minimal_source)
+            student_search = {
+                "question_id": str(uuid.uuid4()),
+                "question": query,
+                "retrieved_sources": retrieved_chunks
+            }
+            minimal_search = MinimalSearchResults(**student_search)
+            search = StudentSearchResults(search_results=[minimal_search], k=k)
+        except ValidationError as e:
+            Tools.print_and_exit("Validation Error:", e.errors()[0]["msg"])
+        if self.flag == 1:
+            try:
+                with open(self.output / "search.json", "w") as f:
+                    json.dump(search.model_dump(), f, indent=4)
+                    print("file craeted")
+            except BaseException as e:
+                Tools.print_and_exit(f"File Error in searching{e}")
+        return retrieved_chunks
+
+    def search_dataset(
+            self, dataset_path: str, k: int, save_directory: str) -> Dict:
+        try:
+            if k <= 0:
+                raise ValueError(
+                    "[ERROR] Invalid value for 'top_k': Must be 1 or greater.")
+        except ValueError as e:
+            Tools.print_and_exit(e)
         self.flag = 0
         path = Path(save_directory)
         path.mkdir(parents=True, exist_ok=True)
@@ -135,7 +136,7 @@ class Rag:
             with open(dataset_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
         except BaseException as e:
-            self.print_and_exit(e)
+            Tools.print_and_exit(e)
 
         search_results: List[Any] = []
         try:
@@ -149,7 +150,7 @@ class Rag:
                 )
 
         except BaseException as e:
-            self.print_and_exit(e)
+            Tools.print_and_exit(e)
         try:
             result: Dict[Any, Any]
             student_search = StudentSearchResults(
@@ -161,10 +162,10 @@ class Rag:
             with open(save_path, "w", encoding="utf-8") as f:
                 json.dump(result, f, indent=4)
         except BaseException as e:
-            self.print_and_exit(e)
-        return result
+            Tools.print_and_exit(e)
+        # return result
 
-    # def evaluate(
-    #         self, student_search_results_path: str, dataset_path: str) -> None:
-    #     obj = Recall()
-    #     obj.recall_at_k(student_search_results_path, dataset_path)
+    def evaluate(
+            self, student_search_results_path: str, dataset_path: str) -> None:
+        obj = Recall()
+        obj.recall_at_k(student_search_results_path, dataset_path)

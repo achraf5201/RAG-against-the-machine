@@ -6,7 +6,7 @@ import math
 
 class Bm25:
     def __init__(self):
-        self.k = 1.5
+        self.k = 1.25
         self.b = 0.75
         self.vocab_file = "vocab.json"
         self.docs_len_file = "docs_len.json"
