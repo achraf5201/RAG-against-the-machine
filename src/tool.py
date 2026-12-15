@@ -33,5 +33,9 @@ class Tools:
         return splits
 
     @staticmethod
-    def load_chunk_text(self, chunk_metadata):
-        pass
+    def load_chunk_text(chunk_metadata):
+        text = Path(chunk_metadata["file_path"]).read_text()
+        return text[
+            chunk_metadata[
+                "first_character_index"
+            ]:chunk_metadata["last_character_index"]]

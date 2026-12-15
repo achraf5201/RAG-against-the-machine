@@ -8,9 +8,13 @@ from pathlib import Path
 from src.chunking import Chunking
 from src.bm25 import Bm25
 from src.tool import Tools
+from src.answer import QwenChat
 from src.models import (
     StudentSearchResults,
-    MinimalSearchResults, MinimalSource)
+    MinimalSearchResults,
+    MinimalSource,
+    StudentSearchResultsAndAnswer
+)
 from tqdm import tqdm
 from src.own_recall import Recall
 
@@ -40,6 +44,7 @@ class Rag:
         self.raw_dir.mkdir(parents=True, exist_ok=True)
         self.output = Path("data/output")
         self.output.mkdir(parents=True, exist_ok=True)
+        self.output_search = self.output / "search.json"
         self.flag = 1
 
     def index(self, max_chunk_size: int = 2000) -> None:
@@ -84,9 +89,10 @@ class Rag:
 
     def search(self, query: str, k: int) -> List[Dict[str, Any]]:
         try:
+            k = int(k)
             if k <= 0:
                 raise ValueError(
-                    "[ERROR] Invalid value for 'top_k': Must be 1 or greater.")
+                    "[ERROR] Invalid value for 'k': Must be 1 or greater.")
         except ValueError as e:
             Tools.print_and_exit(e)
         try:
@@ -113,11 +119,11 @@ class Rag:
             Tools.print_and_exit("Validation Error:", e.errors()[0]["msg"])
         if self.flag == 1:
             try:
-                with open(self.output / "search.json", "w") as f:
+                with open(self.output_search, "w") as f:
                     json.dump(search.model_dump(), f, indent=4)
                     print("file craeted")
             except BaseException as e:
-                Tools.print_and_exit(f"File Error in searching{e}")
+                Tools.print_and_exit(f"File Error in searching: {e}")
         return retrieved_chunks
 
     def search_dataset(
@@ -165,8 +171,23 @@ class Rag:
             Tools.print_and_exit(e)
         # return result
 
-    def answer(self):
-        pass
+    def answer(self, query: str, k: int):
+        try:
+            retrieved_chunks = self.search(query, k)
+        except BaseException as e:
+            Tools.print_and_exit(f"Error in answer: {e}")
+        content = []
+
+        for chunk in retrieved_chunks:
+            c = Tools.load_chunk_text(chunk.model_dump())
+            content.append(c)
+        context = "\n\n".join(content)
+        qwen = QwenChat()
+        result = qwen.generate(context, query)
+
+        l
+
+        return result
 
     def evaluate(
             self, student_search_results_path: str, dataset_path: str) -> None:
