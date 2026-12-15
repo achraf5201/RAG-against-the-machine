@@ -1,4 +1,6 @@
 import json
+import re
+from pathlib import Path
 
 
 class Tools:
@@ -19,3 +21,17 @@ class Tools:
         """
         print(e)
         exit()
+
+    @staticmethod
+    def split(chunks):
+        splits = []
+        if len(chunks) == 1:
+            return re.findall(r'[a-z_]+', chunks[0])
+
+        for chunk in chunks:
+            splits.append(re.findall(r'[a-z_]+', chunk))
+        return splits
+
+    @staticmethod
+    def load_chunk_text(self, chunk_metadata):
+        pass

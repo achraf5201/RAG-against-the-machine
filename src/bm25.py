@@ -11,16 +11,6 @@ class Bm25:
         self.vocab_file = "vocab.json"
         self.docs_len_file = "docs_len.json"
 
-    @staticmethod
-    def split(chunks):
-        splits = []
-        if len(chunks) == 1:
-            return re.findall(r'[a-z_]+', chunks[0])
-
-        for chunk in chunks:
-            splits.append(re.findall(r'[a-z_]+', chunk))
-        return splits
-
     # indexing
     def index(self, splits):
         stop_word = {
@@ -72,7 +62,9 @@ class Bm25:
             self.documents_length = json.load(f)
 
     def _tf_and_len_n(self, term_frequency):
-        return (term_frequency * (self.k + 1)) / (term_frequency + (self.k * self._length_normalization()))
+        return (
+            term_frequency * (self.k + 1)) / (
+                term_frequency + (self.k * self._length_normalization()))
 
     def _idf(self):
         return math.log(
@@ -106,5 +98,6 @@ class Bm25:
                         index, chunk, self.vocab[term])
             scores_bm25[index] = score_bm25
 
-        top_k = sorted(scores_bm25.items(), key=lambda item: item[1], reverse=True)[:k]
+        top_k = sorted(
+            scores_bm25.items(), key=lambda item: item[1], reverse=True)[:k]
         return top_k

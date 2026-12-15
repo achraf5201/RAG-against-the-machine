@@ -68,7 +68,7 @@ class Rag:
             Tools.print_and_exit(f"Chunking Error: {e}")
 
         try:
-            self.corpus_tokens = Bm25.split(self.chunks)
+            self.corpus_tokens = Tools.split(self.chunks)
             self.retriever.index(self.corpus_tokens)
             self.retriever.save(self.dir_path)
         except BaseException as e:
@@ -92,7 +92,7 @@ class Rag:
         try:
             chunks = Tools._load_metadata(self.dir_path / "metadata.json")
             self.retriever.load_index(self.dir_path)
-            query_token = Bm25.split([query.lower()])
+            query_token = Tools.split([query.lower()])
             results = self.retriever.retrieve(query_token, min(k, len(chunks)))
         except BaseException as e:
             Tools.print_and_exit(f"Retrieving Error: {e}")
@@ -164,6 +164,9 @@ class Rag:
         except BaseException as e:
             Tools.print_and_exit(e)
         # return result
+
+    def answer(self):
+        pass
 
     def evaluate(
             self, student_search_results_path: str, dataset_path: str) -> None:
