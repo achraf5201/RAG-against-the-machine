@@ -18,9 +18,9 @@ class RecursiveCharacterTextSplitter:
             max_chunk_size: Maximum chunk size in characters.
 
         Raises:
-            ValueError: If ``max_chunk_size`` is not in ``1..10000``.
+            ValueError: If ``max_chunk_size`` is not in ``1..2000``.
         """
-        if 0 < max_chunk_size <= 10000:
+        if 0 < max_chunk_size <= 2000:
             self.chunk_size = max_chunk_size
         else:
             raise ValueError(
@@ -138,12 +138,15 @@ class RecursiveCharacterTextSplitter:
             chunks_document = self.split_text(text, self.separators)
             for chunk in chunks_document:
 
+                found = text.find(chunk, index)
                 metadata: Dict[str, Any] = {"file_path": file_path}
 
-                found = text.find(chunk, index)
                 if found != -1:
                     metadata["first_character_index"] = found
                     index = found + len(chunk)
+                else:
+                    metadata["first_character_index"] = index
+                    index += len(chunk)
 
                 chunks.append({
                     "page_content": chunk,
