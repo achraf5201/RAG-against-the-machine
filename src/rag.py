@@ -242,7 +242,6 @@ class Rag:
             SystemExit: If ``search.json`` cannot be read.
         """
         try:
-            # retrieved_chunks = self.search(query, k)
             with open(self.output_search, "r") as f:
                 search = json.load(f)
         except BaseException as e:
