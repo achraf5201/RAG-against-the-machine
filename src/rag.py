@@ -13,7 +13,8 @@ from src.models import (
     StudentSearchResults,
     MinimalSearchResults,
     MinimalSource,
-    StudentSearchResultsAndAnswer
+    StudentSearchResultsAndAnswer,
+    MinimalAnswer
 )
 from tqdm import tqdm
 from src.own_recall import Recall
@@ -45,9 +46,23 @@ class Rag:
         self.output = Path("data/output")
         self.output.mkdir(parents=True, exist_ok=True)
         self.output_search = self.output / "search.json"
+        self.output_answer = self.output / "answer.json"
         self.flag = 1
 
     def index(self, max_chunk_size: int = 2000) -> None:
+        """Chunk the raw files, build the BM25 index and save it.
+
+        Python, Markdown and text files under ``data/raw`` are chunked.
+        The index and the chunk metadata are saved in ``data/processed``.
+
+        Args:
+            max_chunk_size: Maximum chunk size in characters, between
+                100 and 2000.
+
+        Raises:
+            SystemExit: On invalid input, if no chunk was found or if
+                chunking, indexing or saving fails.
+        """
         try:
             max_chunk_size = int(max_chunk_size)
             if max_chunk_size > 2000 or max_chunk_size < 100:
@@ -64,9 +79,11 @@ class Rag:
             self.chunking.chunking_text()
             self.chunks = [
                 chunk["page_content"].lower()
-                for chunk in self.chunking.chunks]
+                for chunk in self.chunking.chunks
+            ]
             chunk_metadata = [
-                chunk["metadata"] for chunk in self.chunking.chunks]
+                chunk["metadata"] for chunk in self.chunking.chunks
+            ]
             if len(self.chunks) == 0:
                 raise ValueError("No text chunks were found.")
         except BaseException as e:
@@ -87,12 +104,29 @@ class Rag:
         except BaseException as e:
             Tools.print_and_exit(f"File error in indexing: {e}")
 
-    def search(self, query: str, k: int) -> List[Dict[str, Any]]:
+    def search(self, query: str, k: int) -> List[MinimalSource]:
+        """Retrieve the ``k`` best chunks for a query.
+
+        The result is also written to ``data/output/search.json`` when
+        :attr:`flag` is ``1``.
+
+        Args:
+            query: The question to search for.
+            k: Number of chunks to retrieve (at least 1).
+
+        Returns:
+            The retrieved sources, best match first.
+
+        Raises:
+            SystemExit: On invalid ``k``, or if retrieval, validation or
+                writing the output fails.
+        """
         try:
             k = int(k)
             if k <= 0:
                 raise ValueError(
-                    "[ERROR] Invalid value for 'k': Must be 1 or greater.")
+                    "[ERROR] Invalid value for 'k': Must be 1 or greater."
+                )
         except ValueError as e:
             Tools.print_and_exit(e)
         try:
@@ -108,15 +142,16 @@ class Rag:
                 chunk = chunks[index]
                 minimal_source = MinimalSource(**chunk)
                 retrieved_chunks.append(minimal_source)
-            student_search = {
+            student_search: Dict[str, Any] = {
                 "question_id": str(uuid.uuid4()),
                 "question": query,
-                "retrieved_sources": retrieved_chunks
+                "retrieved_sources": retrieved_chunks,
             }
             minimal_search = MinimalSearchResults(**student_search)
             search = StudentSearchResults(search_results=[minimal_search], k=k)
         except ValidationError as e:
-            Tools.print_and_exit("Validation Error:", e.errors()[0]["msg"])
+            Tools.print_and_exit(
+                f"Validation Error: {e.errors()[0]['msg']}")
         if self.flag == 1:
             try:
                 with open(self.output_search, "w") as f:
@@ -127,11 +162,29 @@ class Rag:
         return retrieved_chunks
 
     def search_dataset(
-            self, dataset_path: str, k: int, save_directory: str) -> Dict:
+        self, dataset_path: str, k: int, save_directory: str
+    ) -> None:
+        """Search every question of a dataset and save the results.
+
+        The results are written to
+        ``<save_directory>/<dataset name>_search_results.json``.
+
+        Args:
+            dataset_path: Path to a JSON file with a ``rag_questions``
+                list.
+            k: Number of chunks to retrieve per question (at least 1).
+            save_directory: Directory where the results are saved. It is
+                created if missing.
+
+        Raises:
+            SystemExit: On invalid ``k``, or if reading, searching or
+                writing fails.
+        """
         try:
             if k <= 0:
                 raise ValueError(
-                    "[ERROR] Invalid value for 'top_k': Must be 1 or greater.")
+                    "[ERROR] Invalid value for 'top_k': Must be 1 or greater."
+                )
         except ValueError as e:
             Tools.print_and_exit(e)
         self.flag = 0
@@ -169,27 +222,142 @@ class Rag:
                 json.dump(result, f, indent=4)
         except BaseException as e:
             Tools.print_and_exit(e)
-        # return result
 
-    def answer(self, query: str, k: int):
+    def answer(self, query: str, k: int) -> StudentSearchResultsAndAnswer:
+        """Answer a question from the last saved search results.
+
+        Reads ``data/output/search.json``, loads the text of the
+        retrieved chunks, generates an answer with :class:`QwenChat` and
+        writes ``data/output/answer.json``.
+
+        Args:
+            query: The question to answer.
+            k: Number of sources requested, stored in the output.
+
+        Returns:
+            The search results enriched with the generated answer.
+
+        Raises:
+            ValueError: If no context could be loaded.
+            SystemExit: If ``search.json`` cannot be read.
+        """
         try:
-            retrieved_chunks = self.search(query, k)
+            # retrieved_chunks = self.search(query, k)
+            with open(self.output_search, "r") as f:
+                search = json.load(f)
         except BaseException as e:
             Tools.print_and_exit(f"Error in answer: {e}")
         content = []
 
-        for chunk in retrieved_chunks:
-            c = Tools.load_chunk_text(chunk.model_dump())
-            content.append(c)
+        for chunks in search["search_results"]:
+            for chunk in chunks["retrieved_sources"]:
+                c = Tools.load_chunk_text(chunk)
+                content.append(c)
+
+        if not content:
+            raise ValueError(
+                "No context could be loaded for this question.")
+
         context = "\n\n".join(content)
         qwen = QwenChat()
         result = qwen.generate(context, query)
 
-        l
+        search_results = []
+        for s in search["search_results"]:
+            s["answer"] = result
+            search_results.append(s)
 
-        return result
+        student_search_and_answer = StudentSearchResultsAndAnswer(
+            search_results=search_results, k=k
+        )
+
+        with open(self.output_answer, "w") as f:
+            json.dump(student_search_and_answer.model_dump(), f, indent=4)
+            print("file created")
+
+        return student_search_and_answer
+
+    def answer_dataset(
+            self, student_search_results_path: str, save_directory: str
+    ) -> None:
+        """Generate answers for a saved set of search results.
+
+        The answers are written to
+        ``<save_directory>/answer_dataset.json``.
+
+        Args:
+            student_search_results_path: Path to a search-results JSON
+                file (``StudentSearchResults`` format).
+            save_directory: Directory where the answers are saved. It is
+                created if missing.
+
+        Raises:
+            ValueError: If no context could be loaded for a question.
+            SystemExit: If reading, validating, generating or writing
+                fails.
+        """
+        answer_dataset_result = []
+
+        path = Path(save_directory)
+        path.mkdir(parents=True, exist_ok=True)
+        try:
+            with open(student_search_results_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                StudentSearchResults(**data)
+        except ValidationError as e:
+            Tools.print_and_exit(f"Validation Error: {e.errors()[0]}")
+        except BaseException as e:
+            Tools.print_and_exit(f"Error load file in answer_dataset: {e}")
+        try:
+            qwen = QwenChat()
+            for search in tqdm(data["search_results"]):
+                contents = []
+                for chunk_info in search["retrieved_sources"]:
+                    try:
+                        contents.append(Tools.load_chunk_text(chunk_info))
+                    except BaseException as e:
+                        print(f"Could not read {chunk_info['file_path']}: {e}")
+                if not contents:
+                    raise ValueError(
+                        "No context could be loaded for this question.")
+
+                context = "\n\n".join(contents)
+                print("start generation")
+
+                result: Any
+                result = qwen.generate(context, search["question"])
+                sources = [
+                    MinimalSource(**chunk_info)
+                    for chunk_info in search["retrieved_sources"]
+                ]
+                print("end generation")
+                final_answer: Dict[str, Any] = {
+                    "question_id": search["question_id"],
+                    "question": search["question"],
+                    "retrieved_sources": sources,
+                    "answer": result,
+                }
+                answer_dataset_result.append(
+                    MinimalAnswer(**final_answer))
+            result = StudentSearchResultsAndAnswer(
+                search_results=answer_dataset_result, k=10).model_dump()
+            with open(
+                path / "answer_dataset.json", "w", encoding="utf-8"
+            ) as f:
+                json.dump(result, f, indent=4)
+        except ValidationError as e:
+            Tools.print_and_exit(e.errors()[0]["msg"])
+        except BaseException as e:
+            Tools.print_and_exit(f"Error in answer_datasets: {e}")
 
     def evaluate(
             self, student_search_results_path: str, dataset_path: str) -> None:
+        """Print recall@k of saved search results against a dataset.
+
+        Args:
+            student_search_results_path: Path to the search-results JSON
+                file.
+            dataset_path: Path to the reference dataset JSON file.
+        """
         obj = Recall()
         obj.recall_at_k(student_search_results_path, dataset_path)

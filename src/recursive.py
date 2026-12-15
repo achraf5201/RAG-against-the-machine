@@ -1,8 +1,25 @@
-from typing import List
+"""Recursive text splitter that prefers code and paragraph boundaries."""
+
+from typing import Any, Dict, List
 
 
 class RecursiveCharacterTextSplitter:
+    """Split text recursively using a prioritized list of separators.
+
+    Attributes:
+        chunk_size: Maximum number of characters per chunk.
+        separators: Separators tried in order, from coarsest to finest.
+    """
+
     def __init__(self, max_chunk_size: int) -> None:
+        """Initialize the splitter.
+
+        Args:
+            max_chunk_size: Maximum chunk size in characters.
+
+        Raises:
+            ValueError: If ``max_chunk_size`` is not in ``1..10000``.
+        """
         if 0 < max_chunk_size <= 10000:
             self.chunk_size = max_chunk_size
         else:
@@ -20,7 +37,15 @@ class RecursiveCharacterTextSplitter:
         ]
 
     def merge_splits(self, splits: List[str], separator: str) -> List[str]:
+        """Merge small pieces into chunks not exceeding ``chunk_size``.
 
+        Args:
+            splits: Small pieces of text, in order.
+            separator: String inserted between merged pieces.
+
+        Returns:
+            The merged chunks. Empty pieces are skipped.
+        """
         chunks = []
         current = ""
 
@@ -41,7 +66,18 @@ class RecursiveCharacterTextSplitter:
             chunks.append(current)
         return chunks
 
-    def split_text(self, text: str, separators: List[str]):
+    def split_text(self, text: str, separators: List[str]) -> List[str]:
+        """Recursively split a text into chunks.
+
+        Args:
+            text: The text to split.
+            separators: Separators to try, in priority order. The first
+                one present in ``text`` is used; pieces that are still too
+                long are split with the remaining separators.
+
+        Returns:
+            The list of chunks, each at most ``chunk_size`` characters.
+        """
         good_splits = []
         final_chunks = []
         new_separators = []
@@ -79,9 +115,21 @@ class RecursiveCharacterTextSplitter:
 
         return final_chunks
 
-    def split_documents(self, documents):
+    def split_documents(
+        self, documents: List[Dict[str, Any]]
+    ) -> List[Dict[str, Any]]:
+        """Split several documents into chunks with position metadata.
 
-        chunks = []
+        Args:
+            documents: Dicts with ``page_content`` and a ``metadata``
+                dict containing ``file_path``.
+
+        Returns:
+            Dicts with ``page_content`` and ``metadata``. The metadata
+            holds ``file_path`` and, when the chunk is found in the
+            source text, ``first_character_index``.
+        """
+        chunks: List[Dict[str, Any]] = []
         for document in documents:
             index = 0
             text = document["page_content"]
@@ -90,7 +138,7 @@ class RecursiveCharacterTextSplitter:
             chunks_document = self.split_text(text, self.separators)
             for chunk in chunks_document:
 
-                metadata = {"file_path": file_path}
+                metadata: Dict[str, Any] = {"file_path": file_path}
 
                 found = text.find(chunk, index)
                 if found != -1:
