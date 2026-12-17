@@ -45,6 +45,7 @@ class Rag:
         self.raw_dir.mkdir(parents=True, exist_ok=True)
         self.output = Path("data/output")
         self.output.mkdir(parents=True, exist_ok=True)
+        self.output_metadata = self.dir_path / "metadata.json"
         self.output_search = self.output / "search.json"
         self.output_answer = self.output / "answer.json"
         self.flag = 1
@@ -97,10 +98,9 @@ class Rag:
             Tools.print_and_exit(f"Indexing Error: {e}")
 
         try:
-            with open(
-                self.dir_path / "metadata.json", "w", encoding="utf-8"
-            ) as f:
+            with open(self.output_metadata, "w", encoding="utf-8") as f:
                 json.dump(chunk_metadata, f, indent=4)
+                print("file created", self.output_metadata)
         except BaseException as e:
             Tools.print_and_exit(f"File error in indexing: {e}")
 
@@ -220,6 +220,7 @@ class Rag:
 
             with open(save_path, "w", encoding="utf-8") as f:
                 json.dump(result, f, indent=4)
+                print("file created", save_path)
         except BaseException as e:
             Tools.print_and_exit(e)
 
@@ -282,7 +283,7 @@ class Rag:
         except BaseException as e:
             Tools.print_and_exit(f"Error in file {e}")
 
-        return student_search_and_answer
+        return result
 
     def answer_dataset(
             self, student_search_results_path: str, save_directory: str
