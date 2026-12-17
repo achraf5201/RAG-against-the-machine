@@ -224,7 +224,7 @@ class Rag:
         except BaseException as e:
             Tools.print_and_exit(e)
 
-    def answer(self, query: str, k: int) -> StudentSearchResultsAndAnswer:
+    def answer(self, query: str, k: int) -> str:
         """Answer a question from the last saved search results.
 
         Reads ``data/output/search.json``, loads the text of the
