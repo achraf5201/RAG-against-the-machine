@@ -153,3 +153,49 @@ class RecursiveCharacterTextSplitter:
                     "metadata": metadata
                 })
         return chunks
+
+
+def _chunk_code(self, file: Path) -> list[ChunkData]:
+        """Chunk Python source code along class and function boundaries."""
+        try:
+            text = file.read_text()
+        except OSError as e:
+            print(f"Could not read {file}: {e}")
+            return []
+
+        separators = [
+            "\nclass ",
+            "\ndef ",
+            "\n    def ",
+            "\n\n",
+            "\n",
+            " ",
+        ]
+        overlap = int(self.max_chunk_size * 0.15)
+        min_split = int(self.max_chunk_size * 0.3)
+        chunks: list[ChunkData] = []
+        start = 0
+
+        while start < len(text):
+            end = min(start + self.max_chunk_size, len(text))
+            if end < len(text):
+                window = text[start:end]
+                for sep in separators:
+                    pos = window.rfind(sep)
+                    if pos >= min_split:
+                        end = start + pos
+                        break
+
+            chunks.append(
+                ChunkData(
+                    file_path=str(file),
+                    content=text[start:end],
+                    first_character_index=start,
+                    last_character_index=end,
+                )
+            )
+            if end == len(text):
+                break
+            start = end - overlap
+
+        return chunks

@@ -96,40 +96,47 @@ class Recall:
                 "recall@10": 0
             }
             length = len(dataset["rag_questions"])
+
             for i in range(len(rag_questions)):
                 if (
                     rag_questions[i]["question_id"]
                     == search_results[i]["question_id"]
                 ):
-                    for j in range(
-                            len(search_results[i]["retrieved_sources"])):
-                        if (
-                            rag_questions[i]["sources"][0]["file_path"]
-                            == search_results[i]["retrieved_sources"][j][
-                                "file_path"]
-                        ):
-                            value = self.IoU(
-                                rag_questions[i]["sources"][0][
-                                    "first_character_index"],
-                                rag_questions[i]["sources"][0][
-                                    "last_character_index"],
-                                search_results[i]["retrieved_sources"][j][
-                                    "first_character_index"
-                                ],
-                                search_results[i]["retrieved_sources"][j][
-                                    "last_character_index"
-                                ],
-                            )
-                            if value >= 0.05:
-                                if j + 1 <= 1:
-                                    self.recall_res["recall@1"] += 1
-                                if j + 1 <= 3:
-                                    self.recall_res["recall@3"] += 1
-                                if j + 1 <= 5:
-                                    self.recall_res["recall@5"] += 1
-                                if j + 1 <= 10:
-                                    self.recall_res["recall@10"] += 1
-                                break
+                    found = False
+
+                    for retrieved_rank, retrieved in enumerate(
+                        search_results[i]["retrieved_sources"]
+                    ):
+                        for reference in rag_questions[i]["sources"]:
+                            if (
+                                reference["file_path"]
+                                == retrieved["file_path"]
+                            ):
+                                value = self.IoU(
+                                    reference["first_character_index"],
+                                    reference["last_character_index"],
+                                    retrieved["first_character_index"],
+                                    retrieved["last_character_index"],
+                                )
+
+                                if value >= 0.05:
+                                    rank = retrieved_rank + 1
+
+                                    if rank <= 1:
+                                        self.recall_res["recall@1"] += 1
+                                    if rank <= 3:
+                                        self.recall_res["recall@3"] += 1
+                                    if rank <= 5:
+                                        self.recall_res["recall@5"] += 1
+                                    if rank <= 10:
+                                        self.recall_res["recall@10"] += 1
+
+                                    found = True
+                                    break
+
+                        if found:
+                            break
+
         except BaseException as e:
             print(f"[ERROR]: {e}")
             exit()

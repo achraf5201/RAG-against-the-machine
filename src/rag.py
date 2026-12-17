@@ -156,7 +156,7 @@ class Rag:
             try:
                 with open(self.output_search, "w") as f:
                     json.dump(search.model_dump(), f, indent=4)
-                    print("file craeted")
+                    print("file created", self.output_search)
             except BaseException as e:
                 Tools.print_and_exit(f"File Error in searching: {e}")
         return retrieved_chunks
@@ -242,37 +242,45 @@ class Rag:
             SystemExit: If ``search.json`` cannot be read.
         """
         try:
+            retrieved_sources = self.search(query, k)
             with open(self.output_search, "r") as f:
                 search = json.load(f)
         except BaseException as e:
-            Tools.print_and_exit(f"Error in answer: {e}")
+            Tools.print_and_exit(f"Error searching in answer: {e}")
         content = []
-
-        for chunks in search["search_results"]:
-            for chunk in chunks["retrieved_sources"]:
-                c = Tools.load_chunk_text(chunk)
+        try:
+            for chunk in retrieved_sources:
+                c = Tools.load_chunk_text(chunk.model_dump())
                 content.append(c)
+        except BaseException as e:
+            Tools.print_and_exit(f"Error in loading chunk text {e}")
+        try:
+            if not content:
+                raise ValueError(
+                    "No context could be loaded for this question.")
 
-        if not content:
-            raise ValueError(
-                "No context could be loaded for this question.")
+            context = "\n\n".join(content)
+            qwen = QwenChat()
+            result = qwen.generate(context, query)
 
-        context = "\n\n".join(content)
-        qwen = QwenChat()
-        result = qwen.generate(context, query)
+            search_results = []
+            for s in search["search_results"]:
+                s["answer"] = result
+                search_results.append(s)
+        except BaseException as e:
+            Tools.print_and_exit(f"Error in generation {e}")
+        try:
+            student_search_and_answer = StudentSearchResultsAndAnswer(
+                search_results=search_results, k=k
+            )
 
-        search_results = []
-        for s in search["search_results"]:
-            s["answer"] = result
-            search_results.append(s)
-
-        student_search_and_answer = StudentSearchResultsAndAnswer(
-            search_results=search_results, k=k
-        )
-
-        with open(self.output_answer, "w") as f:
-            json.dump(student_search_and_answer.model_dump(), f, indent=4)
-            print("file created")
+            with open(self.output_answer, "w") as f:
+                json.dump(student_search_and_answer.model_dump(), f, indent=4)
+                print("file created", self.output_answer)
+        except ValidationError as e:
+            Tools.print_and_exit(f"Validation Error {e}")
+        except BaseException as e:
+            Tools.print_and_exit(f"Error in file {e}")
 
         return student_search_and_answer
 
