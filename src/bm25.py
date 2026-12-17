@@ -17,7 +17,7 @@ class Bm25:
 
     # indexing
     def index(self, splits: List[List[str]]) -> None:
-        stop_word = {
+        stop_word = [
             "a", "an", "the", "are", "was", "were",
             "am", "be", "been", "being", "but", "of", "at", "by",
             "about", "against", "between",
@@ -36,15 +36,14 @@ class Bm25:
             "have", "has", "had", "no", "nor",
             "so", "than", "too", "very",
             "just", "also", "only"
-        }
-        self.vocab: DefaultDict[str, Dict[Any, int]] = defaultdict(dict)
-        self.documents_length: List[int] = []
-
-        for index, line in enumerate(splits):
+        ]
+        self.vocab = defaultdict(dict)
+        self.documents_length = []
+        for i, line in enumerate(splits):
             for token in line:
                 if token in stop_word:
                     continue
-                self.vocab[token][index] = line.count(token)
+                self.vocab[token][i] = line.count(token)
             self.documents_length.append(len(line))
 
     def save(self, path: Path) -> None:
@@ -79,26 +78,27 @@ class Bm25:
                 self.b * (self.document_length / self.average_length)))
 
     def calculate(
-        self, index: int, chunk: int, term_info: Dict[Any, int]
+        self, index: int, term_info: Dict[Any, int]
     ) -> float:
         self.number_of_documents_term = len(term_info)
         term_frequency = term_info.get(str(index), 0)
         score_of_doc = self._idf() * self._tf_and_len_n(term_frequency)
         return score_of_doc
 
+    # hadi bedelt fiha bedel 7ta f intra
     def retrieve(self, query: List[str], k: int) -> List[Tuple[int, float]]:
         scores_bm25 = {}
         self.number_of_documents = len(self.documents_length)
         self.average_length = sum(
             self.documents_length) / self.number_of_documents
-        for index, chunk in enumerate(self.documents_length):
+        for index in range(self.number_of_documents):
             score_bm25: float = 0
             self.document_length = self.documents_length[index]
 
             for term in set(query):
                 if term in self.vocab.keys():
                     score = self.calculate(
-                        index, chunk, self.vocab[term])
+                        index, self.vocab[term])
                     score_bm25 += score
             scores_bm25[index] = score_bm25
 
