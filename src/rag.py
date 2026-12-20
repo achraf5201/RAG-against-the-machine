@@ -83,10 +83,15 @@ class Rag:
                 for chunk in self.chunking.chunks
             ]
             chunk_metadata = [
-                chunk["metadata"] for chunk in self.chunking.chunks
+                MinimalSource(**chunk["metadata"]).model_dump()
+                for chunk in self.chunking.chunks
             ]
             if len(self.chunks) == 0:
                 raise ValueError("No text chunks were found.")
+        except ValidationError as e:
+            Tools.print_and_exit(
+                f"Validation Error: {e.errors()[0]['msg']} "
+                f"{e.errors()[0]['loc']}")
         except BaseException as e:
             Tools.print_and_exit(f"Chunking Error: {e}")
 
@@ -151,7 +156,8 @@ class Rag:
             search = StudentSearchResults(search_results=[minimal_search], k=k)
         except ValidationError as e:
             Tools.print_and_exit(
-                f"Validation Error: {e.errors()[0]['msg']}")
+                f"Validation Error: {e.errors()[0]['msg']} "
+                f"{e.errors()[0]['loc']}")
         if self.flag == 1:
             try:
                 with open(self.output_search, "w") as f:
@@ -195,7 +201,7 @@ class Rag:
             with open(dataset_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
         except BaseException as e:
-            Tools.print_and_exit(e)
+            Tools.print_and_exit(f"Error opening file of dataset: {e}")
 
         search_results: List[Any] = []
         try:
@@ -221,6 +227,10 @@ class Rag:
             with open(save_path, "w", encoding="utf-8") as f:
                 json.dump(result, f, indent=4)
                 print("file created", save_path)
+        except ValidationError as e:
+            Tools.print_and_exit(
+                f"Validation Error: {e.errors()[0]['msg']} "
+                f"{e.errors()[0]['loc']}")
         except BaseException as e:
             Tools.print_and_exit(e)
 
@@ -279,7 +289,9 @@ class Rag:
                 json.dump(student_search_and_answer.model_dump(), f, indent=4)
                 print("file created", self.output_answer)
         except ValidationError as e:
-            Tools.print_and_exit(f"Validation Error {e}")
+            Tools.print_and_exit(
+                f"Validation Error: {e.errors()[0]['msg']} "
+                f"{e.errors()[0]['loc']}")
         except BaseException as e:
             Tools.print_and_exit(f"Error in file {e}")
 
@@ -313,7 +325,9 @@ class Rag:
                 data = json.load(f)
                 StudentSearchResults(**data)
         except ValidationError as e:
-            Tools.print_and_exit(f"Validation Error: {e.errors()[0]}")
+            Tools.print_and_exit(
+                f"Validation Error: {e.errors()[0]['msg']} "
+                f"{e.errors()[0]['loc']}")
         except BaseException as e:
             Tools.print_and_exit(f"Error load file in answer_dataset: {e}")
         try:
@@ -354,7 +368,9 @@ class Rag:
             ) as f:
                 json.dump(result, f, indent=4)
         except ValidationError as e:
-            Tools.print_and_exit(e.errors()[0]["msg"])
+            Tools.print_and_exit(
+                f"Validation Error: {e.errors()[0]['msg']} "
+                f"{e.errors()[0]['loc']}")
         except BaseException as e:
             Tools.print_and_exit(f"Error in answer_datasets: {e}")
 

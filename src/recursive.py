@@ -50,8 +50,6 @@ class RecursiveCharacterTextSplitter:
         current = ""
 
         for split in splits:
-            if split == "":
-                continue
 
             candidate = current + (separator if current else "") + split
 
@@ -105,9 +103,6 @@ class RecursiveCharacterTextSplitter:
                 if new_separators:
                     outer_chunks = self.split_text(split, new_separators)
                     final_chunks.extend(outer_chunks)
-                else:
-                    for i in range(0, len(split), self.chunk_size):
-                        final_chunks.append(split[i: i + self.chunk_size])
 
         if good_splits:
             merged = self.merge_splits(good_splits, separator)
@@ -144,9 +139,6 @@ class RecursiveCharacterTextSplitter:
                 if found != -1:
                     metadata["first_character_index"] = found
                     index = found + len(chunk)
-                else:
-                    metadata["first_character_index"] = index
-                    index += len(chunk)
 
                 chunks.append({
                     "page_content": chunk,

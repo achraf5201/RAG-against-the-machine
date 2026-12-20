@@ -31,7 +31,7 @@ class SlidingWindow:
             )
 
     def split_text(
-        self, chunk_size: int, text: str, file_path: str
+        self, text: str, file_path: str
     ) -> List[Dict[str, Any]]:
         """Split one text into chunks.
 
@@ -48,7 +48,7 @@ class SlidingWindow:
         i = 0
 
         while i < len(text):
-            end = min(len(text), i + chunk_size)
+            end = min(len(text), i + self.chunk_size)
 
             if end < len(text) and not text[end - 1].isspace():
                 temp_end = end
@@ -85,7 +85,7 @@ class SlidingWindow:
         chunks: List[Dict[str, Any]] = []
         for document in documents:
             chunks.extend(self.split_text(
-                self.chunk_size, document["page_content"],
+                document["page_content"],
                 document["metadata"]["file_path"])
             )
 

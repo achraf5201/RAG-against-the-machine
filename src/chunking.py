@@ -4,7 +4,6 @@ from src.recursive import RecursiveCharacterTextSplitter
 from src.sliding import SlidingWindow
 from pathlib import Path
 from typing import List, Any, Union
-# from src.models import MinimalSource
 
 
 class Chunking:
@@ -74,8 +73,10 @@ class Chunking:
         elif extention in ["*.md", "*.txt"]:
             text_splitter = SlidingWindow(self.max_chunk_size)
 
-        for chunk in text_splitter.split_documents(
-                self.load_documents(extention)):
+        tmp_chunks = text_splitter.split_documents(
+            self.load_documents(extention))
+
+        for chunk in tmp_chunks:
             metadata = chunk["metadata"]
             metadata[
                 "last_character_index"
