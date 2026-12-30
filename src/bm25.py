@@ -1,8 +1,9 @@
 """A minimal BM25 index and retriever."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Any, DefaultDict, Dict, List, Tuple
+import heapq
+from typing import Any, DefaultDict, Dict, List, Optional, Tuple
 import json
 import math
 
@@ -56,17 +57,17 @@ class Bm25:
             "have", "has", "had",
             "not", "no", "nor",
             "as", "so", "than", "too", "very",
-            "just", "also", "only"
+            "just", "also", "only",
+            "how", "when", "where", "why", "there"
         }
         self.vocab: DefaultDict[str, Dict[Any, int]] = defaultdict(dict)
         self.documents_length = []
 
         for index, line in enumerate(splits):
-            for token in line:
-                if token in stop_word:
-                    continue
-                self.vocab[token][index] = line.count(token)
-            self.documents_length.append(len(line))
+            counts = Counter(t for t in line if t not in stop_word)
+            for token, count in counts.items():
+                self.vocab[token][index] = count
+            self.documents_length.append(sum(counts.values()))
 
     def save(self, path: Path) -> None:
         """Save the index to disk as JSON.
@@ -93,84 +94,36 @@ class Bm25:
         with open(path / self.docs_len_file, "r") as f:
             self.documents_length = json.load(f)
 
-    def _tf_and_len_n(self, term_frequency: int) -> float:
-        """Compute the saturated, length-normalized term frequency.
-
-        Args:
-            term_frequency: Occurrences of the term in the document.
-
-        Returns:
-            The term-frequency component of the BM25 score.
-        """
-        return (
-            term_frequency * (self.k + 1)) / (
-                term_frequency + (self.k * self._length_normalization()))
-
-    def _idf(self) -> float:
-        """Compute the inverse document frequency of the current term.
-
-        Returns:
-            The IDF value for the term being scored.
-        """
-        return math.log(
-            1 + ((
-                self.number_of_documents - self.number_of_documents_term + 0.5
-            ) / (self.number_of_documents_term + 0.5)))
-
-    def _length_normalization(self) -> float:
-        """Compute the length-normalization factor of the current document.
-
-        Returns:
-            ``1 - b + b * (document length / average length)``.
-        """
-        return (
-            1 - self.b + (
-                self.b * (self.document_length / self.average_length)))
-
-    def calculate(
-        self, index: int, term_info: Dict[Any, int]
-    ) -> float:
-        """Score one document for one query term.
-
-        Args:
-            index: Index of the document.
-            chunk: Length of the document (unused, kept for compatibility).
-            term_info: Postings of the term, ``{doc_index: count}``.
-
-        Returns:
-            The BM25 contribution of the term to the document score.
-        """
-        self.number_of_documents_term = len(term_info)
-        term_frequency = term_info.get(str(index), 0)
-        score_of_doc = self._idf() * self._tf_and_len_n(term_frequency)
-        return score_of_doc
-
-    def retrieve(self, query: List[str], k: int) -> List[Tuple[int, float]]:
-        """Rank all documents for a query and return the best ones.
+    def retrieve(
+        self, query: List[str], k: int,
+        weights: Optional[List[float]] = None,
+    ) -> List[Tuple[int, float]]:
+        """Rank documents for a query and return the best ones.
 
         Args:
             query: The tokenized query.
             k: Number of documents to return.
+            weights: Optional score multiplier for each document.
 
         Returns:
             Up to ``k`` pairs ``(document_index, score)`` sorted by
             decreasing score.
         """
-        scores_bm25 = {}
-        self.number_of_documents = len(self.documents_length)
-        self.average_length = sum(
-            self.documents_length) / self.number_of_documents
-        for index in range(self.number_of_documents):
-            score_bm25: float = 0
-            self.document_length = self.documents_length[index]
-
-            for term in set(query):
-                if term in self.vocab.keys():
-                    score_bm25 += self.calculate(
-                        index, self.vocab[term]
-                    )
-            scores_bm25[index] = score_bm25
-
-        top_k = sorted(
-            scores_bm25.items(), key=lambda item: item[1], reverse=True)[:k]
-        return top_k
+        total = len(self.documents_length)
+        average = sum(self.documents_length) / total
+        scores = [0.0] * total
+        # Only the documents containing a query term need scoring.
+        for term in set(query):
+            postings = self.vocab.get(term, {})
+            idf = math.log(
+                1 + (total - len(postings) + 0.5) / (len(postings) + 0.5))
+            for doc, count in postings.items():
+                i = int(doc)
+                norm = (1 - self.b
+                        + self.b * self.documents_length[i] / average)
+                scores[i] += (idf * count * (self.k + 1)
+                              / (count + self.k * norm))
+        if weights:
+            scores = [score * w for score, w in zip(scores, weights)]
+        return heapq.nlargest(
+            k, enumerate(scores), key=lambda item: item[1])

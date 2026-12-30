@@ -1,6 +1,7 @@
 """Retrieval-augmented generation pipeline: index, search, answer."""
 
 import json
+import re
 import uuid
 from pydantic import ValidationError
 from typing import Any, Dict, List
@@ -18,6 +19,10 @@ from src.models import (
 )
 from tqdm import tqdm
 from src.own_recall import Recall
+
+# Score multiplier for documentation pages on questions not about code.
+DOCS_BOOST = 1.4
+CODE_QUERY = re.compile(r"\w_\w|\w\(|`|\b(function|method)\b")
 
 
 class Rag:
@@ -49,6 +54,8 @@ class Rag:
         self.output_search = self.output / "search.json"
         self.output_answer = self.output / "answer.json"
         self.flag = 1
+        self.chunk_metadata: List[Dict[str, Any]] = []
+        self.docs_weights: List[float] = []
 
     def index(self, max_chunk_size: int = 2000) -> None:
         """Chunk the raw files, build the BM25 index and save it.
@@ -79,7 +86,7 @@ class Rag:
             self.chunking.chunking_markdown()
             self.chunking.chunking_text()
             self.chunks = [
-                chunk["page_content"].lower()
+                chunk["index_text"]
                 for chunk in self.chunking.chunks
             ]
             chunk_metadata = [
@@ -135,10 +142,23 @@ class Rag:
         except ValueError as e:
             Tools.print_and_exit(e)
         try:
-            chunks = Tools._load_metadata(self.dir_path / "metadata.json")
-            self.retriever.load_index(self.dir_path)
-            query_token = Tools.split([query.lower()])
-            results = self.retriever.retrieve(query_token, min(k, len(chunks)))
+            if not self.chunk_metadata:
+                # Load once and reuse for every question of a dataset.
+                self.chunk_metadata = Tools._load_metadata(
+                    self.dir_path / "metadata.json")
+                self.retriever.load_index(self.dir_path)
+                self.docs_weights = [
+                    DOCS_BOOST
+                    if c["file_path"].endswith(".md")
+                    and "/docs/" in c["file_path"] else 1.0
+                    for c in self.chunk_metadata
+                ]
+            chunks = self.chunk_metadata
+            query_token = Tools.tokenize(query)
+            weights = (None if CODE_QUERY.search(query)
+                       else self.docs_weights)
+            results = self.retriever.retrieve(
+                query_token, min(k, len(chunks)), weights)
         except BaseException as e:
             Tools.print_and_exit(f"Retrieving Error: {e}")
         try:

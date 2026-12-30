@@ -1,14 +1,23 @@
-"""Recursive text splitter that prefers code and paragraph boundaries."""
+"""Python splitter that cuts at class and function boundaries."""
 
+import re
 from typing import Any, Dict, List
+
+from src.sliding import cut_points
+
+DEFINITION = re.compile(
+    r"^([ \t]*)(?:async[ \t]+def|def|class)[ \t]+(\w+)", re.MULTILINE)
+# A definition together with the decorators right above it.
+BOUNDARY = re.compile(
+    r"^(?:[ \t]*@.*\n)*[ \t]*(?:async[ \t]+def|def|class)[ \t]",
+    re.MULTILINE)
 
 
 class RecursiveCharacterTextSplitter:
-    """Split text recursively using a prioritized list of separators.
+    """Split Python source, keeping definitions whole when they fit.
 
     Attributes:
         chunk_size: Maximum number of characters per chunk.
-        separators: Separators tried in order, from coarsest to finest.
     """
 
     def __init__(self, max_chunk_size: int) -> None:
@@ -20,95 +29,12 @@ class RecursiveCharacterTextSplitter:
         Raises:
             ValueError: If ``max_chunk_size`` is not in ``1..2000``.
         """
-        if 0 < max_chunk_size <= 2000:
-            self.chunk_size = max_chunk_size
-        else:
+        if not 0 < max_chunk_size <= 2000:
             raise ValueError(
                 "[ERROR] CHUNKING ERROR: "
                 "chunk_size must be >= 1 and <= 2000"
             )
-        self.separators = [
-            "\nclass",
-            "\ndef",
-            "\n\n",
-            "\n",
-            " ",
-            ""
-        ]
-
-    def merge_splits(self, splits: List[str], separator: str) -> List[str]:
-        """Merge small pieces into chunks not exceeding ``chunk_size``.
-
-        Args:
-            splits: Small pieces of text, in order.
-            separator: String inserted between merged pieces.
-
-        Returns:
-            The merged chunks. Empty pieces are skipped.
-        """
-        chunks = []
-        current = ""
-
-        for split in splits:
-
-            candidate = current + (separator if current else "") + split
-
-            if len(candidate) <= self.chunk_size:
-                current = candidate
-            else:
-                if current:
-                    chunks.append(current)
-                current = split
-
-        if current:
-            chunks.append(current)
-        return chunks
-
-    def split_text(self, text: str, separators: List[str]) -> List[str]:
-        """Recursively split a text into chunks.
-
-        Args:
-            text: The text to split.
-            separators: Separators to try, in priority order. The first
-                one present in ``text`` is used; pieces that are still too
-                long are split with the remaining separators.
-
-        Returns:
-            The list of chunks, each at most ``chunk_size`` characters.
-        """
-        good_splits = []
-        final_chunks = []
-        new_separators = []
-        separator = ""
-
-        for i, sep in enumerate(separators):
-            if sep == "" or sep in text:
-                separator = sep
-                new_separators = separators[i + 1:]
-                break
-
-        if separator:
-            splits = text.split(separator)
-        else:
-            splits = list(text)
-
-        for split in splits:
-            if len(split) <= self.chunk_size:
-                good_splits.append(split)
-            else:
-                if good_splits:
-                    merged = self.merge_splits(good_splits, separator)
-                    final_chunks.extend(merged)
-                    good_splits = []
-                if new_separators:
-                    outer_chunks = self.split_text(split, new_separators)
-                    final_chunks.extend(outer_chunks)
-
-        if good_splits:
-            merged = self.merge_splits(good_splits, separator)
-            final_chunks.extend(merged)
-
-        return final_chunks
+        self.chunk_size = max_chunk_size
 
     def split_documents(
         self, documents: List[Dict[str, Any]]
@@ -120,28 +46,36 @@ class RecursiveCharacterTextSplitter:
                 dict containing ``file_path``.
 
         Returns:
-            Dicts with ``page_content`` and ``metadata``. The metadata
-            holds ``file_path`` and, when the chunk is found in the
-            source text, ``first_character_index``.
+            Dicts with ``page_content``, ``index_text`` (path, enclosing
+            class/function names and content, used only for search) and
+            ``metadata``.
         """
         chunks: List[Dict[str, Any]] = []
         for document in documents:
-            index = 0
             text = document["page_content"]
             file_path = document["metadata"]["file_path"]
+            definitions = list(DEFINITION.finditer(text))
+            boundaries = [m.start() for m in BOUNDARY.finditer(text)]
 
-            chunks_document = self.split_text(text, self.separators)
-            for chunk in chunks_document:
-
-                found = text.find(chunk, index)
-                metadata: Dict[str, Any] = {"file_path": file_path}
-
-                if found != -1:
-                    metadata["first_character_index"] = found
-                    index = found + len(chunk)
-
+            for start, end in cut_points(text, self.chunk_size, boundaries):
+                content = text[start:end]
+                # Find the definitions that enclose the first code line.
+                first = re.search(r"^([ \t]*)\S", content, re.MULTILINE)
+                indent = len(first.group(1)) if first else 0
+                names: List[str] = []
+                for match in reversed(definitions):
+                    if match.start() >= start:
+                        continue
+                    if len(match.group(1)) < indent:
+                        names.insert(0, match.group(2))
+                        indent = len(match.group(1))
+                context = " ".join([file_path] + names)
                 chunks.append({
-                    "page_content": chunk,
-                    "metadata": metadata
+                    "page_content": content,
+                    "index_text": context + "\n" + content,
+                    "metadata": {
+                        "file_path": file_path,
+                        "first_character_index": start
+                    }
                 })
         return chunks

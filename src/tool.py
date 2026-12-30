@@ -3,7 +3,7 @@
 import json
 import re
 from pathlib import Path
-from typing import Any, Dict, NoReturn, Union
+from typing import Any, Dict, List, NoReturn, Union
 
 
 class Tools:
@@ -36,25 +36,43 @@ class Tools:
         exit()
 
     @staticmethod
-    def split(chunks: Any) -> Any:
-        """Tokenize chunks of text into lowercase words.
+    def tokenize(text: str) -> List[str]:
+        """Tokenize text for indexing and searching.
 
-        A token is a run of the characters ``a-z`` and ``_``.
+        Identifiers are kept whole and also split on underscores and
+        camelCase, so ``getUserName`` matches "user name". Digits are
+        kept and simple plurals are reduced to the singular.
+
+        Args:
+            text: The text to tokenize, in its original case.
+
+        Returns:
+            The lowercase tokens.
+        """
+        tokens = []
+        for word in re.findall(r"\w+", text):
+            parts = re.findall(
+                r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+|[^\W\d_A-Za-z]+", word)
+            found = [word] + parts if parts != [word] else [word]
+            for token in found:
+                token = token.lower()
+                if (len(token) > 3 and token.endswith("s")
+                        and not token.endswith("ss")):
+                    token = token[:-1]
+                tokens.append(token)
+        return tokens
+
+    @staticmethod
+    def split(chunks: List[str]) -> List[List[str]]:
+        """Tokenize several chunks.
 
         Args:
             chunks: A list of strings to tokenize.
 
         Returns:
-            A flat list of tokens if ``chunks`` contains exactly one
-            string, otherwise a list with one list of tokens per chunk.
+            One list of tokens per chunk.
         """
-        splits = []
-        if len(chunks) == 1:
-            return re.findall(r'[a-z_]+', chunks[0])
-
-        for chunk in chunks:
-            splits.append(re.findall(r'[a-z_]+', chunk))
-        return splits
+        return [Tools.tokenize(chunk) for chunk in chunks]
 
     @staticmethod
     def load_chunk_text(chunk_metadata: Dict[str, Any]) -> str:
@@ -68,7 +86,7 @@ class Tools:
             The characters of the file between the first (inclusive) and
             last (exclusive) character indexes.
         """
-        text = Path(chunk_metadata["file_path"]).read_text()
+        text = Path(chunk_metadata["file_path"]).read_text(encoding="utf-8")
         return text[
             chunk_metadata[
                 "first_character_index"
